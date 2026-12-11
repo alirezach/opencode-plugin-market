@@ -9,7 +9,7 @@ const run = promisify(execFile)
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 // Only npm package names, optionally versioned: what `opencode plugin add` accepts and the config can hold.
-const PACKAGE = /^(@[a-z0-9][\w.~-]*\/)?[a-z0-9][\w.~-]*(\/[a-z0-9][\w.~-]*)?(@[\w.^~<>=|*+ -]+)?$/i
+export const PACKAGE = /^(@[a-z0-9][\w.~-]*\/)?[a-z0-9][\w.~-]*(\/[a-z0-9][\w.~-]*)?(@[\w.^~<>=|*+ -]+)?$/i
 
 export interface Change {
   file: string

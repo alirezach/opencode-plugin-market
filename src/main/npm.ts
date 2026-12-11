@@ -10,6 +10,9 @@ const run = promisify(execFile)
 // opencode-plugin, plus the older keyword convention some packages still use.
 export const KEYWORDS = ["opencode-plugin", "opencode"] as const
 
+// Skill packages use their own keyword family on npm.
+export const SKILL_KEYWORDS = ["opencode-skill", "opencode-skills"] as const
+
 const REGISTRY = "https://registry.npmjs.org"
 const TIMEOUT = 15_000
 
@@ -79,31 +82,34 @@ const merge = (lists: CatalogEntry[][]) => {
   return [...byName.values()].sort((left, right) => right.updated.localeCompare(left.updated))
 }
 
-export const search = async (query: string, limit: number) => {
+const searchCatalog = async (query: string, limit: number, keywords: readonly string[]) => {
   const text = query.trim()
   const from = Math.max(0, Math.min(limit, 250))
 
   // An empty query is a browse: one search per keyword, newest first.
   if (!text) {
-    const bodies = await Promise.allSettled(KEYWORDS.map((keyword) => getJson(`${REGISTRY}/-/v1/search?text=keywords:${keyword}&size=100`)))
+    const bodies = await Promise.allSettled(keywords.map((keyword) => getJson(`${REGISTRY}/-/v1/search?text=keywords:${keyword}&size=100`)))
 
     return {
       entries: merge(
         bodies.flatMap((body) => (body.status === "fulfilled" ? [catalogEntry(body.value)] : [])),
       ).slice(0, limit),
       cursor: null,
-      empty: KEYWORDS.filter((_, index) => bodies[index]?.status === "rejected"),
+      empty: keywords.filter((_, index) => bodies[index]?.status === "rejected"),
     }
   }
 
-  // Scope npm's relevance search to plugin packages, so "auth" finds auth plugins, not every auth library.
-  const url = `${REGISTRY}/-/v1/search?text=${encodeURIComponent(`keywords:${KEYWORDS[0]} ${text}`)}&size=50&from=${from}`
+  // Scope npm's relevance search to one family of packages, so "auth" does not find every auth library.
+  const url = `${REGISTRY}/-/v1/search?text=${encodeURIComponent(`keywords:${keywords[0]} ${text}`)}&size=50&from=${from}`
   const body = await getJson(url)
   const entries = catalogEntry(body)
   const next = from + 50
 
   return { entries, cursor: next < (body.total ?? 0) ? String(next) : null, empty: [] }
 }
+
+export const search = (query: string, limit: number) => searchCatalog(query, limit, KEYWORDS)
+export const searchSkills = (query: string, limit: number) => searchCatalog(query, limit, SKILL_KEYWORDS)
 
 const configDir = () => join(process.env.XDG_CONFIG_HOME || join(homedir(), ".config"), "opencode")
 

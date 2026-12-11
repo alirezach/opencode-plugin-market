@@ -1,11 +1,13 @@
 import { Market } from "../contract"
-import { readConfig, search } from "./npm"
+import { readConfig, search, searchSkills } from "./npm"
 import { install, remove } from "./manage"
+import { installSkill } from "./skills"
 import type { Plugin } from "@opencode/plugin/gui"
 
 export const main: Plugin.MainSetup = (ctx) => {
   ctx.provide(Market, {
     search: ({ query, limit }) => search(query, limit),
+    searchSkills: ({ query, limit }) => searchSkills(query, limit),
 
     installed: async () => {
       const { data } = await readConfig()
@@ -23,6 +25,7 @@ export const main: Plugin.MainSetup = (ctx) => {
 
     install: ({ package: packageName }) => install(packageName),
     remove: ({ package: packageName }) => remove(packageName),
+    installSkill: ({ package: packageName }) => installSkill(packageName),
 
     configPath: async () => (await readConfig()).file,
 

@@ -6,7 +6,8 @@ already configured — without leaving the app.
 ## What it does
 
 - **Settings → Market** lists packages tagged `opencode-plugin` on npm, newest first, and searches them by name or
-  keyword.
+  keyword. A second **Skills on npm** tab searches packages tagged `opencode-skill` / `opencode-skills` and installs
+  their `SKILL.md` into `~/.config/opencode/skills`, where OpenCode discovers them.
 - **Install** asks for confirmation, runs `opencode plugin add <package>`, and adds the package to `plugins` in
   `~/.config/opencode/opencode.json(c)`. It then polls `opencode plugin list` until the package appears with a real id
   and version, so **Install only reports success once the plugin is actually active**. If a package is added to the

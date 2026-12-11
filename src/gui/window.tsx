@@ -24,7 +24,7 @@ export const setup: Plugin.Setup<typeof definition> = (ctx) => {
           id: "market",
           title: ctx.t("title"),
           description: ctx.t("description"),
-          keywords: "plugin marketplace npm extensions",
+          keywords: "plugin skill marketplace npm extensions instructions",
         },
         { id: "market-config", title: ctx.t("config.open"), keywords: "config json plugins installed" },
       ]
