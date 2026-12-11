@@ -94,22 +94,48 @@ const githubRepo = (links?: CatalogEntry["links"]) => {
   return match ? `${match[1]}/${match[2].replace(/\.git$/i, "")}` : undefined
 }
 
-/** npm's downloads API accepts a comma-separated batch, so one request covers a whole page. */
+const DOWNLOADS = "https://api.npmjs.org/downloads/point/last-month"
+
+/** npm's bulk endpoint rejects scoped names, so unscoped packages go in batches and scoped ones one by one. */
 const fetchDownloads = async (entries: CatalogEntry[]) => {
   const names = [...new Set(entries.map((entry) => entry.name))]
-  for (let index = 0; index < names.length; index += 50) {
-    const chunk = names.slice(index, index + 50)
+  const values = new Map<string, number>()
+
+  const plain = names.filter((name) => !name.startsWith("@"))
+  for (let index = 0; index < plain.length; index += 20) {
     try {
-      const data = await getJson<Record<string, { downloads?: number }>>(
-        `https://api.npmjs.org/downloads/point/last-month/${chunk.map(encodeURIComponent).join(",")}`,
-      )
-      for (const entry of entries) {
-        const value = data[entry.name]?.downloads
-        if (typeof value === "number") entry.downloads = value
+      const data = await getJson<Record<string, unknown>>(`${DOWNLOADS}/${plain.slice(index, index + 20).join(",")}`)
+      // A single name answers with a flat { downloads, package } object instead of a name-keyed map.
+      const single = data as { downloads?: number; package?: string }
+      if (typeof single.downloads === "number" && single.package) values.set(single.package, single.downloads)
+      else {
+        for (const [name, value] of Object.entries(data)) {
+          const count = (value as { downloads?: number })?.downloads
+          if (typeof count === "number") values.set(name, count)
+        }
       }
     } catch {
       // Download stats are decorative; a failed request leaves them blank.
     }
+  }
+
+  const scoped = names.filter((name) => name.startsWith("@")).slice(0, 60)
+  for (let index = 0; index < scoped.length; index += 8) {
+    await Promise.allSettled(
+      scoped.slice(index, index + 8).map(async (name) => {
+        try {
+          const data = await getJson<{ downloads?: number }>(`${DOWNLOADS}/${encodeURIComponent(name)}`)
+          if (typeof data.downloads === "number") values.set(name, data.downloads)
+        } catch {
+          // Leave unknown counts blank.
+        }
+      }),
+    )
+  }
+
+  for (const entry of entries) {
+    const value = values.get(entry.name)
+    if (value !== undefined) entry.downloads = value
   }
 }
 
