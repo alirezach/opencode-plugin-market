@@ -3,6 +3,8 @@ import { usePlugin } from "@opencode/plugin/gui"
 import { Market } from "../contract"
 import type { definition } from "./definition"
 import { formatDate } from "./Marketplace"
+import { SortBar } from "./SortBar"
+import { formatCount, sortEntries, type SortKey } from "./stats"
 
 type Entry = {
   name: string
@@ -10,6 +12,8 @@ type Entry = {
   description: string
   updated: string
   links?: { npm?: string; homepage?: string; repository?: string }
+  stars?: number
+  downloads?: number
 }
 
 /** npm packages tagged opencode-skill: browse, search, and copy their instructions into OpenCode. */
@@ -23,6 +27,7 @@ export function SkillCatalog() {
   const [error, setError] = createSignal("")
   const [busy, setBusy] = createSignal("")
   const [loading, setLoading] = createSignal(false)
+  const [sort, setSort] = createSignal<SortKey>("updated")
 
   let latest = 0
 
@@ -111,6 +116,8 @@ export function SkillCatalog() {
         <ctx.ui.IconButton icon="refresh" label={ctx.t("reload")} busy={loading()} onClick={() => search(query())} />
       </div>
 
+      <SortBar value={sort()} onChange={setSort} />
+
       <p class="market-note">
         {query().trim() ? ctx.t("search.results") : ctx.t("search.skills.browse")}
       </p>
@@ -130,7 +137,7 @@ export function SkillCatalog() {
       {!loading() && !error() && entries().length === 0 ? <p class="market-note">{ctx.t("search.empty")}</p> : null}
 
       <ul class="market-list">
-        {entries().map((entry) => (
+        {sortEntries(entries(), sort()).map((entry) => (
           <li class="market-item">
             <div class="market-head">
               <span class="market-name">{entry.name}</span>
@@ -139,6 +146,7 @@ export function SkillCatalog() {
             <p class="market-description">{entry.description}</p>
             <div class="market-foot">
               <span class="market-date">{formatDate(entry.updated)}</span>
+              <span class="market-stats">★ {formatCount(entry.stars)} · ⬇ {formatCount(entry.downloads)}</span>
               <div class="market-actions">
                 {entry.links?.npm ? (
                   <ctx.ui.Button size="small" variant="ghost" onClick={() => market.openExternal({ url: entry.links!.npm! })}>

@@ -4,6 +4,9 @@ export const styles = `
 .market-search { display: flex; align-items: flex-end; gap: 8px; }
 .market-search > :first-child { flex: 1 1 auto; min-width: 0; }
 .market-tabs { display: flex; gap: 4px; }
+.market-sort { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.market-sort > :first-child { margin-right: 2px; }
+.market-stats { font-size: 11px; opacity: 0.6; font-variant-numeric: tabular-nums; }
 .market-note { margin: 0; font-size: 12px; opacity: 0.7; }
 .market-error {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;

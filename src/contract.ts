@@ -14,6 +14,10 @@ const CatalogEntry = Schema.Struct({
     }),
   ),
   keywords: Schema.optional(Schema.Array(Schema.String)),
+  /** npm downloads in the last month; absent when the download API failed. */
+  downloads: Schema.optional(Schema.Number),
+  /** GitHub stars for the package's repository; absent when it has none or GitHub did not answer. */
+  stars: Schema.optional(Schema.Number),
 })
 
 const ConfigChange = Schema.Struct({

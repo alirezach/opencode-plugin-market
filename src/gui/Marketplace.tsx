@@ -2,6 +2,8 @@ import { createSignal } from "solid-js"
 import { usePlugin } from "@opencode/plugin/gui"
 import { Market } from "../contract"
 import type { definition } from "./definition"
+import { SortBar } from "./SortBar"
+import { formatCount, sortEntries, type SortKey } from "./stats"
 
 type Entry = {
   name: string
@@ -9,6 +11,8 @@ type Entry = {
   description: string
   updated: string
   links?: { npm?: string; homepage?: string; repository?: string }
+  stars?: number
+  downloads?: number
 }
 
 export const formatDate = (value: string) => {
@@ -30,6 +34,7 @@ export function Marketplace() {
   const [error, setError] = createSignal("")
   const [busy, setBusy] = createSignal("")
   const [loading, setLoading] = createSignal(false)
+  const [sort, setSort] = createSignal<SortKey>("updated")
 
   let latest = 0
   let browse = ""
@@ -187,6 +192,8 @@ export function Marketplace() {
         />
       </div>
 
+      <SortBar value={sort()} onChange={setSort} />
+
       <p class="market-note">{query().trim() ? ctx.t("search.results") : ctx.t("search.browse")}</p>
 
       {error() ? (
@@ -205,7 +212,7 @@ export function Marketplace() {
       {!loading() && !error() && entries().length === 0 ? <p class="market-note">{ctx.t("search.empty")}</p> : null}
 
       <ul class="market-list">
-        {entries().map((entry) => (
+        {sortEntries(entries(), sort()).map((entry) => (
           <li class="market-item">
             <div class="market-head">
               <span class="market-name">{entry.name}</span>
@@ -215,6 +222,7 @@ export function Marketplace() {
             <p class="market-description">{entry.description}</p>
             <div class="market-foot">
               <span class="market-date">{formatDate(entry.updated)}</span>
+              <span class="market-stats">★ {formatCount(entry.stars)} · ⬇ {formatCount(entry.downloads)}</span>
               <div class="market-actions">
                 {entry.links?.npm ? (
                   <ctx.ui.Button size="small" variant="ghost" onClick={() => market.openExternal({ url: entry.links!.npm! })}>

@@ -12,6 +12,9 @@ already configured — without leaving the app.
   `~/.config/opencode/opencode.json(c)`. It then polls `opencode plugin list` until the package appears with a real id
   and version, so **Install only reports success once the plugin is actually active**. If a package is added to the
   config but OpenCode cannot load it (typically an OpenCode V1 plugin, which V2 rejects), the toast explains why.
+- Both catalogs show **npm downloads (last month)** and **GitHub stars** per package, and can be sorted by **Updated**,
+  **Stars**, or **Downloads**. Downloads come from npm's downloads API in one batch; stars are fetched from GitHub for
+  the first 20 repositories and cached for an hour. Set `GITHUB_TOKEN` for a higher GitHub rate limit.
 - The CLI is resolved from `OPENCODE_CLI`, then `PATH`, then the CLI bundled with OpenCode Desktop. No manual symlink
   is needed.
 - **Remove** reverses both steps.

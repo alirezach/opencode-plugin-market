@@ -23,6 +23,8 @@ export interface CatalogEntry {
   updated: string
   links?: { npm?: string; homepage?: string; repository?: string }
   keywords?: string[]
+  downloads?: number
+  stars?: number
 }
 
 interface NpmSearchBody {
@@ -58,15 +60,15 @@ const catalogEntry = (body: NpmSearchBody) =>
     ]
   })
 
-const getJson = async (url: string) => {
+const getJson = async <T>(url: string, headers: Record<string, string> = { accept: "application/json" }) => {
   const response = await fetch(url, {
-    headers: { accept: "application/json" },
+    headers,
     signal: AbortSignal.timeout(TIMEOUT),
   })
 
-  if (!response.ok) throw new Error(`npm registry answered ${response.status}`)
+  if (!response.ok) throw new Error(`registry answered ${response.status}`)
 
-  return (await response.json()) as NpmSearchBody
+  return (await response.json()) as T
 }
 
 /** Dedupe by name, keeping the entry with the newest version. */
@@ -82,18 +84,90 @@ const merge = (lists: CatalogEntry[][]) => {
   return [...byName.values()].sort((left, right) => right.updated.localeCompare(left.updated))
 }
 
+const STAR_TTL = 60 * 60 * 1000
+const MAX_STAR_LOOKUPS = 20
+const starCache = new Map<string, { stars: number; at: number }>()
+
+const githubRepo = (links?: CatalogEntry["links"]) => {
+  const source = links?.repository ?? links?.homepage ?? ""
+  const match = source.match(/github\.com[:/]([^/]+)\/([^/#?.]+)/i)
+  return match ? `${match[1]}/${match[2].replace(/\.git$/i, "")}` : undefined
+}
+
+/** npm's downloads API accepts a comma-separated batch, so one request covers a whole page. */
+const fetchDownloads = async (entries: CatalogEntry[]) => {
+  const names = [...new Set(entries.map((entry) => entry.name))]
+  for (let index = 0; index < names.length; index += 50) {
+    const chunk = names.slice(index, index + 50)
+    try {
+      const data = await getJson<Record<string, { downloads?: number }>>(
+        `https://api.npmjs.org/downloads/point/last-month/${chunk.map(encodeURIComponent).join(",")}`,
+      )
+      for (const entry of entries) {
+        const value = data[entry.name]?.downloads
+        if (typeof value === "number") entry.downloads = value
+      }
+    } catch {
+      // Download stats are decorative; a failed request leaves them blank.
+    }
+  }
+}
+
+/** GitHub stars, cached per process. Anonymous access is rate limited, so only the first few repos are fetched. */
+const fetchStars = async (entries: CatalogEntry[]) => {
+  const repos: string[] = []
+  for (const entry of entries) {
+    const repo = githubRepo(entry.links)
+    if (repo && !repos.includes(repo)) repos.push(repo)
+    if (repos.length >= MAX_STAR_LOOKUPS) break
+  }
+
+  const headers: Record<string, string> = { accept: "application/vnd.github+json" }
+  if (process.env.GITHUB_TOKEN) headers.authorization = `Bearer ${process.env.GITHUB_TOKEN}`
+
+  const pending = repos.filter((repo) => {
+    const cached = starCache.get(repo)
+    return !cached || Date.now() - cached.at > STAR_TTL
+  })
+
+  for (let index = 0; index < pending.length; index += 5) {
+    await Promise.allSettled(
+      pending.slice(index, index + 5).map(async (repo) => {
+        try {
+          const data = await getJson<{ stargazers_count?: number }>(`https://api.github.com/repos/${repo}`, headers)
+          if (typeof data.stargazers_count === "number") starCache.set(repo, { stars: data.stargazers_count, at: Date.now() })
+        } catch {
+          // No repository, private, or rate limited: leave stars blank.
+        }
+      }),
+    )
+  }
+
+  for (const entry of entries) {
+    const cached = githubRepo(entry.links) ? starCache.get(githubRepo(entry.links)!) : undefined
+    if (cached) entry.stars = cached.stars
+  }
+}
+
+const enrich = async (entries: CatalogEntry[]) => {
+  await Promise.allSettled([fetchDownloads(entries), fetchStars(entries)])
+  return entries
+}
+
 const searchCatalog = async (query: string, limit: number, keywords: readonly string[]) => {
   const text = query.trim()
   const from = Math.max(0, Math.min(limit, 250))
 
   // An empty query is a browse: one search per keyword, newest first.
   if (!text) {
-    const bodies = await Promise.allSettled(keywords.map((keyword) => getJson(`${REGISTRY}/-/v1/search?text=keywords:${keyword}&size=100`)))
+    const bodies = await Promise.allSettled(
+      keywords.map((keyword) => getJson<NpmSearchBody>(`${REGISTRY}/-/v1/search?text=keywords:${keyword}&size=100`)),
+    )
 
     return {
-      entries: merge(
-        bodies.flatMap((body) => (body.status === "fulfilled" ? [catalogEntry(body.value)] : [])),
-      ).slice(0, limit),
+      entries: await enrich(
+        merge(bodies.flatMap((body) => (body.status === "fulfilled" ? [catalogEntry(body.value)] : []))).slice(0, limit),
+      ),
       cursor: null,
       empty: keywords.filter((_, index) => bodies[index]?.status === "rejected"),
     }
@@ -101,8 +175,8 @@ const searchCatalog = async (query: string, limit: number, keywords: readonly st
 
   // Scope npm's relevance search to one family of packages, so "auth" does not find every auth library.
   const url = `${REGISTRY}/-/v1/search?text=${encodeURIComponent(`keywords:${keywords[0]} ${text}`)}&size=50&from=${from}`
-  const body = await getJson(url)
-  const entries = catalogEntry(body)
+  const body = await getJson<NpmSearchBody>(url)
+  const entries = await enrich(catalogEntry(body))
   const next = from + 50
 
   return { entries, cursor: next < (body.total ?? 0) ? String(next) : null, empty: [] }
