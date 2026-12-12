@@ -21,7 +21,7 @@
     "./gui-experimental": "./dist/gui-experimental.cjs"
   },
   "scripts": {
-    "build": "vite build",
+    "compile": "vite build",
     "watch": "vite build --watch",
     "typecheck": "tsc --noEmit"
   },

@@ -56,7 +56,7 @@ Or load a local checkout by adding it to `~/.config/opencode/opencode.json(c)`:
 }
 ```
 
-`npm run build` generates `dist/gui-experimental.cjs`, the `./gui-experimental` entrypoint referenced by
+`npm run compile` generates `dist/gui-experimental.cjs`, the `./gui-experimental` entrypoint referenced by
 `package.json`.
 
 ### Publishing to npm
@@ -64,7 +64,7 @@ Or load a local checkout by adding it to `~/.config/opencode/opencode.json(c)`:
 The directory is a normal npm package, so npm can host an installable version alongside the GitHub source.
 
 ```sh
-npm run build
+npm run compile
 npm login
 npm publish --access public
 ```
@@ -96,7 +96,7 @@ Only package names and http(s) URLs cross into the main process; it never runs a
 npm install
 npm run watch       # rebuilds dist/gui-experimental.cjs on every change
 npm run typecheck   # tsc --noEmit
-npm run build
+npm run compile
 ```
 
 A rebuild reloads the GUI in every window and in the main process; the server entry does not restart. If a rebuild
@@ -105,6 +105,11 @@ Desktop app once.
 
 ## Notes
 
+- The build script is deliberately named **`compile`**, not `build`. OpenCode's git-dependency installer runs pacote's
+  prepare step for packages with a `build` / `prepare` / `prepack` script, and its compiled binary re-executes itself
+  instead of npm — so `opencode plugin add git+...` fails with `git dep preparation failed`
+  ([opencode#49704](https://github.com/anomalyco/opencode/issues/49704)). The built `dist/gui-experimental.cjs` is
+  committed, so no install-time build is needed.
 - The GUI plugin API is experimental (`./gui-experimental`) and may change between OpenCode releases. This targets
   `@opencode/plugin` 2.3.
 - The market writes the config as plain JSON: hand-written comments in `opencode.jsonc` are lost when it edits the
