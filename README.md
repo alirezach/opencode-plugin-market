@@ -110,6 +110,8 @@ Desktop app once.
   instead of npm — so `opencode plugin add git+...` fails with `git dep preparation failed`
   ([opencode#49704](https://github.com/anomalyco/opencode/issues/49704)). The built `dist/gui-experimental.cjs` is
   committed, so no install-time build is needed.
+- `files` includes both `dist` and `src`: the `.` export is the TypeScript server entry (`src/index.ts`). A Git or npm
+  install must ship it — the GUI entry alone is not enough, and OpenCode will list the plugin but not open its page.
 - The GUI plugin API is experimental (`./gui-experimental`) and may change between OpenCode releases. This targets
   `@opencode/plugin` 2.3.
 - The market writes the config as plain JSON: hand-written comments in `opencode.jsonc` are lost when it edits the
