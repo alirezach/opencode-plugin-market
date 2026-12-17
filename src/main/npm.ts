@@ -192,7 +192,10 @@ const searchCatalog = async (query: string, limit: number, keywords: readonly st
 
     return {
       entries: await enrich(
-        merge(bodies.flatMap((body) => (body.status === "fulfilled" ? [catalogEntry(body.value)] : []))).slice(0, limit),
+        merge(bodies.flatMap((body) => (body.status === "fulfilled" ? [catalogEntry(body.value)] : []))).slice(
+          0,
+          limit > 0 ? limit : 30,
+        ),
       ),
       cursor: null,
       empty: keywords.filter((_, index) => bodies[index]?.status === "rejected"),

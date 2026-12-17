@@ -12,6 +12,7 @@
   "search.loading": "Searching npm…",
   "search.empty": "Nothing matched. Try a package name, or clear the search to browse.",
   "search.failed": "npm did not answer",
+  "load.more": "Load more",
   "sort.label": "Sort by",
   "sort.updated": "Updated",
   "sort.stars": "Stars",

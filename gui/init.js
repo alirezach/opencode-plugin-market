@@ -9,6 +9,7 @@ module.exports = plugin.defineWindow((ctx) => {
   const state = {
     tab: "plugins",
     entries: [],
+    cursor: null,
     installed: [],
     error: "",
     loading: false,
@@ -49,8 +50,27 @@ module.exports = plugin.defineWindow((ctx) => {
     changed.Fire()
     try {
       const method = state.tab === "skills" ? "searchSkills" : "search"
-      const data = await rpc(method, { query: editor.Text(), limit: 0 })
+      const data = await rpc(method, { query: editor.Text(), limit: 30 })
       state.entries = Array.isArray(data.entries) ? data.entries : []
+      state.cursor = data.cursor || null
+    } catch (error) {
+      state.error = error && error.message ? error.message : String(error)
+    } finally {
+      state.loading = false
+      changed.Fire()
+    }
+  }
+
+  const loadMore = async () => {
+    if (!state.cursor) return
+    state.loading = true
+    changed.Fire()
+    try {
+      const method = state.tab === "skills" ? "searchSkills" : "search"
+      const data = await rpc(method, { query: editor.Text(), limit: Number(state.cursor) })
+      const merged = new Map([...state.entries, ...(Array.isArray(data.entries) ? data.entries : [])].map((entry) => [entry.name, entry]))
+      state.entries = [...merged.values()]
+      state.cursor = data.cursor || null
     } catch (error) {
       state.error = error && error.message ? error.message : String(error)
     } finally {
@@ -215,6 +235,14 @@ module.exports = plugin.defineWindow((ctx) => {
             }),
             state.error ? ui.text(`${T("search.failed")}: ${state.error}`, { color: "status-danger", size: 11 }) : ui.text(""),
             ui.col({ gap: 8 }, sorted().map((entry) => row(view, entry, state.tab === "skills"))),
+            state.cursor
+              ? ui.button({
+                  text: T("load.more"),
+                  size: "small",
+                  loading: state.loading,
+                  onPress: view.Handler(() => void loadMore()),
+                })
+              : ui.text(""),
           ]),
     ])
 
