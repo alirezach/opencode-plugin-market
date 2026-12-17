@@ -1,0 +1,14 @@
+#:schema ../node_modules/@opencode/plugin/gui-experimental/plugin.schema.json
+id = "market"
+name = "Market"
+version = "0.2.0"
+contract = "1.20"
+description = "Browse, compare, and install OpenCode plugins and skills from npm"
+capabilities = ["server-write"]
+
+[[settings_search]]
+id = "market"
+page = "market"
+title = "Market"
+description = "Browse and install plugins and skills from npm"
+keywords = "plugin skill marketplace npm extensions"

@@ -5,49 +5,35 @@ install with one click, and get confirmation only once a plugin is actually acti
 
 **Repository:** https://github.com/alirezach/opencode-plugin-market
 
+> **Compatibility:** `v0.2.0` uses the new Psychoscript GUI (`gui/plugin.toml`) and requires **OpenCode 2.6+**.
+> For OpenCode 2.5.x use `v0.1.1`, which used the legacy `.cjs` GUI bundle.
+
 ## What it does
 
-### Plugins
+- **Settings → Market** has three tabs:
+  - **Plugins on npm** — packages tagged `opencode-plugin` / `opencode`.
+  - **Skills on npm** — packages tagged `opencode-skill` / `opencode-skills`; Install copies `SKILL.md` into
+    `~/.config/opencode/skills/<id>/`.
+  - **In config** — package plugins already listed in `opencode.json(c)`, with Remove.
+- Both catalogs show **★ GitHub stars** and **↓ npm downloads (last month)**, and sort by **Updated**, **Stars**, or
+  **Downloads**. Unknown values sort last. Downloads come from npm's downloads API; stars from GitHub, cached for an
+  hour. `GITHUB_TOKEN` in the app environment raises the GitHub rate limit.
+- **Install** runs `opencode plugin add <package>`, adds it to `plugins`, then polls `opencode plugin list` until the
+  package has a real id and version. Success means the plugin is actually active; a V1-only plugin that V2 rejects is
+  reported with an explanation.
+- The CLI is resolved from `OPENCODE_CLI`, then `PATH`, then the CLI bundled with OpenCode Desktop.
+- Also available as **Open plugin market** in the command palette and `/market`.
 
-- **Settings → Market → Plugins on npm** lists packages tagged `opencode-plugin` on npm, newest first, and searches
-  them by name or keyword.
-- **Install** asks for confirmation, runs `opencode plugin add <package>`, and adds the package to `plugins` in
-  `~/.config/opencode/opencode.json(c)`. It then polls `opencode plugin list` until the package appears with a real id
-  and version, so **Install reports success only when the plugin is actually active**. If a package was added to the
-  config but OpenCode cannot load it (typically an OpenCode V1 plugin, which V2 rejects), the toast explains why.
-- **Remove** reverses both steps. A package already in `plugins` shows an **In config** badge and offers **Remove**
-  instead of **Install**.
-
-### Skills
-
-- The **Skills on npm** tab searches packages tagged `opencode-skill` / `opencode-skills`.
-- **Install skill** downloads the npm package and copies its `SKILL.md` (plus supporting files) into
-  `~/.config/opencode/skills/<id>/`, where OpenCode discovers it. Handles scoped packages and versions.
-
-### Popularity and sorting
-
-- Both catalogs show **★ GitHub stars** and **⬇ npm downloads (last month)** for every package.
-- Sort by **Updated** (default), **Stars**, or **Downloads**; unknown values always sort last.
-- Downloads come from npm's downloads API (batched for unscoped names, individual requests for scoped ones). Stars
-  come from GitHub for the first 20 repositories and are cached for an hour. Set `GITHUB_TOKEN` in the app's
-  environment for a higher GitHub rate limit.
-
-### Access
-
-The market is reachable from **Settings**, the command palette (**Open plugin market**), `/market`, and a side panel.
-Install and remove run only in the desktop app: they need the network, the filesystem, and the `opencode` CLI, which
-only the main process may touch. The CLI is resolved from `OPENCODE_CLI`, then `PATH`, then the CLI bundled with
-OpenCode Desktop — no manual symlink is needed. In a browser tab the page says these actions are unavailable.
+All privileged work happens in the server part, which exposes a typed RPC (`market`). The desktop window calls it
+through the `Server` service with the `server-write` capability.
 
 ## Install
 
-Install straight from GitHub (the built GUI bundle is committed):
-
 ```sh
-opencode plugin add git+https://github.com/alirezach/opencode-plugin-market.git
+opencode plugin add git+https://github.com/alirezach/opencode-plugin-market.git#v0.2.0
 ```
 
-Or load a local checkout by adding it to `~/.config/opencode/opencode.json(c)`:
+Or load a local checkout in `~/.config/opencode/opencode.json(c)`:
 
 ```jsonc
 {
@@ -56,65 +42,44 @@ Or load a local checkout by adding it to `~/.config/opencode/opencode.json(c)`:
 }
 ```
 
-`npm run compile` generates `dist/gui-experimental.cjs`, the `./gui-experimental` entrypoint referenced by
-`package.json`.
-
-### Publishing to npm
-
-The directory is a normal npm package, so npm can host an installable version alongside the GitHub source.
+The package is published-ready for npm as well:
 
 ```sh
-npm run compile
 npm login
 npm publish --access public
 ```
 
-> The `name` in `package.json` is `opencode-market`, which is already taken on npm. Rename it to a scoped name such as
-> `@alirezach/opencode-market` before publishing. `package.json` already points `repository`, `homepage`, and `bugs`
-> at this GitHub repo.
+> `opencode-market` is already taken on npm. Rename `name` to a scoped package such as `@alirezach/opencode-market`
+> before publishing.
 
 ## How it is put together
 
 | File | Part | Runs in |
 | --- | --- | --- |
-| `src/index.ts` | Server part. Only sets the plugin id (`market`). | OpenCode server |
-| `src/gui.tsx` | The `./gui-experimental` entry: declarations, window setup, main setup, styles. | Desktop |
-| `src/gui/window.tsx` | Contributes the Settings page, the command, and the side panel. | Every window |
-| `src/gui/Page.tsx` | The three tabs: plugins, skills, installed. | Every window |
-| `src/gui/Marketplace.tsx`, `SkillCatalog.tsx`, `Installed.tsx` | Catalog and installed-package UI. | Every window |
-| `src/gui/SortBar.tsx`, `stats.ts` | Shared sort control, count formatting, and sorting. | Every window |
-| `src/contract.ts` | `Ipc` contract: the only way a window reaches the filesystem and the shell. | Both |
-| `src/main/npm.ts` | npm search and popularity stats, config reading, JSONC parsing. | Main process |
-| `src/main/manage.ts` | `opencode plugin add/remove`, CLI discovery, activation check, config edit. | Main process |
-| `src/main/skills.ts` | Downloads a skill package and installs its `SKILL.md`. | Main process |
-
-Only package names and http(s) URLs cross into the main process; it never runs a command built from arbitrary input.
+| `src/index.ts` | Server part (`id: market`) registering the RPC. | OpenCode server |
+| `src/rpc.ts` | RPC contract: `search`, `searchSkills`, `installed`, `install`, `remove`, `installSkill`, `configPath`. | Both (definition) |
+| `src/main/npm.ts` | npm search, popularity stats, config reading, JSONC parsing. | Server |
+| `src/main/manage.ts` | CLI discovery, `opencode plugin add/remove`, activation check, config edit. | Server |
+| `src/main/skills.ts` | Downloads a skill package and installs its `SKILL.md`. | Server |
+| `gui/plugin.toml` | Psychoscript GUI manifest (contract 1.20, `server-write`). | Desktop |
+| `gui/init.js` | Window half: settings page, command, catalog UI. CommonJS, no build step. | Desktop windows |
+| `gui/locales/en.json` | Interface copy. | Desktop windows |
 
 ## Develop
 
 ```sh
 npm install
-npm run watch       # rebuilds dist/gui-experimental.cjs on every change
-npm run typecheck   # tsc --noEmit
-npm run compile
+npm run typecheck
 ```
 
-A rebuild reloads the GUI in every window and in the main process; the server entry does not restart. If a rebuild
-leaves the main process serving an old IPC contract (for example "no method searchSkills"), restart the OpenCode
-Desktop app once.
+There is **nothing to compile**: save a file in `gui/` and the plugin reloads in place when the app runs with
+`--plugin-hot`. `opencode-desktop --plugin-index` prints the plugin's state and contributions.
 
 ## Notes
 
-- The build script is deliberately named **`compile`**, not `build`. OpenCode's git-dependency installer runs pacote's
-  prepare step for packages with a `build` / `prepare` / `prepack` script, and its compiled binary re-executes itself
-  instead of npm — so `opencode plugin add git+...` fails with `git dep preparation failed`
-  ([opencode#49704](https://github.com/anomalyco/opencode/issues/49704)). The built `dist/gui-experimental.cjs` is
-  committed, so no install-time build is needed.
-- `files` includes both `dist` and `src`: the `.` export is the TypeScript server entry (`src/index.ts`). A Git or npm
-  install must ship it — the GUI entry alone is not enough, and OpenCode will list the plugin but not open its page.
-- The GUI plugin API is experimental (`./gui-experimental`) and may change between OpenCode releases. This targets
-  `@opencode/plugin` 2.3.
-- The market writes the config as plain JSON: hand-written comments in `opencode.jsonc` are lost when it edits the
-  file. Editing `plugins` by hand is always still fine — the market reads both `opencode.json` and `opencode.jsonc`.
-- npm search and the downloads API are rate limited by npm, not the market. A failed search shows npm's error and a
-  retry button.
+- The GUI API is experimental. This plugin targets GUI contract 1.20 with OpenCode 2.6+; the old `@opencode/plugin/gui`
+  `.cjs` bundle is no longer supported.
+- The market writes config as plain JSON: hand-written comments in `opencode.jsonc` are lost when it edits the file.
+- npm's git-dependency preparation rejects packages with a `build` script in some OpenCode versions, so this package
+  deliberately has no build script ([opencode#49704](https://github.com/anomalyco/opencode/issues/49704)). `src/` and
+  `gui/` are shipped through `files` and loaded directly.
